@@ -103,9 +103,9 @@ export const scanFormSchema = z.object({
     .max(3600000, 'Timeout cannot exceed 1 hour')
     .default(300000), // 5 minutes default
 }).refine((data) => {
-  return data.nonceEnd > data.nonceStart;
+  return data.nonceEnd >= data.nonceStart;
 }, {
-  message: 'Nonce end must be greater than nonce start',
+  message: 'Nonce end must be at least the starting nonce',
   path: ['nonceEnd'],
 }).refine((data) => {
   const nonceRange = data.nonceEnd - data.nonceStart;

@@ -20,12 +20,6 @@ const LiveStreamDetailPage = lazy(
 const KenoB2BScanPage = lazy(
   () => import('./pages/KenoB2BScanPage').then((module) => ({ default: module.KenoB2BScanPage })),
 );
-const ScriptPage = lazy(
-  () => import('./pages/ScriptPage').then((module) => ({ default: module.ScriptPage })),
-);
-const AccountsPage = lazy(
-  () => import('./pages/AccountsPage').then((module) => ({ default: module.AccountsPage })),
-);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -39,7 +33,7 @@ const queryClient = new QueryClient({
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider defaultTheme="dark">
+      <ThemeProvider defaultTheme="light" storageKey="wen-theme-paper">
         <ErrorBoundary>
           <Router>
             <Layout>
@@ -51,8 +45,6 @@ export default function App() {
                   <Route path="/runs/:id" element={<RunDetailsPage />} />
                   <Route path="/live" element={<LiveStreamsPage />} />
                   <Route path="/live/:id" element={<LiveStreamDetailPage />} />
-                  <Route path="/script" element={<ScriptPage />} />
-                  <Route path="/settings" element={<AccountsPage />} />
                 </Routes>
               </Suspense>
             </Layout>

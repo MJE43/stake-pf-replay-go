@@ -69,7 +69,7 @@ export function RunsList() {
             <IconHistory size={24} strokeWidth={1.5} />
           </div>
           <div>
-            <h1 className="font-display text-xl uppercase tracking-wider text-foreground">Scan History</h1>
+            <h1 className="workspace-title">Saved Runs</h1>
             <p className="text-sm text-muted-foreground">View and manage your previous scan results.</p>
           </div>
         </div>
@@ -86,7 +86,7 @@ export function RunsList() {
           </Button>
           <Button size="sm" className="btn-terminal gap-2 text-xs" onClick={() => navigate('/')}>
             <IconPlus size={14} />
-            New Scan
+            New replay
           </Button>
         </div>
       </div>
@@ -103,37 +103,6 @@ export function RunsList() {
       )}
 
       {/* Stats summary */}
-      {!error && runsData && runsData.totalCount !== undefined && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard
-            label="Total Scans"
-            value={runsData.totalCount.toLocaleString()}
-            icon={IconChartBar}
-            color="text-primary"
-          />
-          <StatCard
-            label="Current Page"
-            value={`${currentQuery.page} / ${totalPages}`}
-            icon={IconDatabase}
-            color="text-blue-400"
-          />
-          <StatCard
-            label="Per Page"
-            value={String(currentQuery.perPage)}
-            icon={IconHistory}
-            color="text-copper"
-          />
-          {currentQuery.game && (
-            <div className="card-terminal flex items-center justify-between p-4">
-              <div>
-                <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Filter</div>
-                <span className="badge-terminal mt-1">{currentQuery.game.toUpperCase()}</span>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
       {/* Data table */}
       <div className="card-terminal relative overflow-hidden">
         {loading && (
@@ -145,49 +114,25 @@ export function RunsList() {
           </div>
         )}
 
-        {!loading && runsData && runsData.runs && runsData.runs.length === 0 ? (
+        {!loading && runsData && (runsData.runs?.length ?? 0) === 0 ? (
           <div className="flex flex-col items-center justify-center gap-6 p-16 text-center">
             <div className="flex h-16 w-16 items-center justify-center border border-border bg-muted/30">
               <IconHistory size={28} className="text-muted-foreground" />
             </div>
             <div>
-              <p className="font-display text-lg uppercase tracking-wider text-foreground">No scan history yet</p>
+              <p className="font-display text-lg uppercase tracking-wider text-foreground">No saved runs yet</p>
               <p className="mt-2 max-w-sm text-sm text-muted-foreground">
                 You haven't run any scans. Start by creating your first provable fairness analysis.
               </p>
             </div>
             <Button className="btn-terminal gap-2" onClick={() => navigate('/')}>
               <IconPlus size={14} />
-              Create first scan
+              Run a replay
             </Button>
           </div>
         ) : runsData && runsData.runs ? (
           <RunsTable data={runsData} query={currentQuery} onQueryChange={handleQueryChange} />
         ) : null}
-      </div>
-    </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  icon: Icon,
-  color,
-}: {
-  label: string;
-  value: string;
-  icon: React.ElementType;
-  color?: string;
-}) {
-  return (
-    <div className="card-terminal flex items-center justify-between p-4">
-      <div>
-        <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">{label}</div>
-        <div className={cn('mt-1 font-mono text-2xl font-bold', color || 'text-foreground')}>{value}</div>
-      </div>
-      <div className={cn('flex h-10 w-10 items-center justify-center border border-current/30 bg-current/10', color)}>
-        <Icon size={18} />
       </div>
     </div>
   );

@@ -7,8 +7,8 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display: ["Syncopate", "Outfit", ...fontFamily.sans],
-        sans: ["Outfit", "Fira Sans", ...fontFamily.sans],
+        display: ["var(--font-display)"],
+        sans: ["var(--font-sans)"],
         mono: ["Fira Code", ...fontFamily.mono],
       },
       colors: {

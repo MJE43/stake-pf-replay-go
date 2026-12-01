@@ -2,22 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useForm, type ControllerRenderProps } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useNavigate } from 'react-router-dom';
 import type { z } from 'zod';
 import {
   IconAlertTriangle,
   IconChevronDown,
   IconHash,
-  IconKey,
   IconLoader2,
   IconPlayerPlay,
   IconRefresh,
   IconSettings,
-  IconTarget,
 } from '@tabler/icons-react';
 import { scanFormSchema, validateGameParams } from '@/lib/validation';
 import { callWithRetry, waitForWailsBinding } from '@/lib/wails';
-import type { games } from '@wails/go/models';
+import type { bindings, games } from '@wails/go/models';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/use-toast';
@@ -98,20 +95,6 @@ const getModelBindings = () => {
 };
 
 // Section header component
-function SectionHeader({ icon, label, sublabel }: { icon: ReactNode; label: string; sublabel?: string }) {
-  return (
-    <div className="flex items-center gap-3 border-b border-border pb-3">
-      <span className="flex h-8 w-8 items-center justify-center border border-primary/30 bg-primary/5 text-primary">
-        {icon}
-      </span>
-      <div>
-        <span className="font-display text-xs uppercase tracking-wider text-foreground">{label}</span>
-        {sublabel && <p className="text-xs text-muted-foreground">{sublabel}</p>}
-      </div>
-    </div>
-  );
-}
-
 // Game selector combobox
 function GameComboboxField({
   field,
@@ -680,8 +663,8 @@ function AdvancedPanel() {
 }
 
 // Main form component
-export function ScanForm() {
-  const navigate = useNavigate();
+export function ScanForm({ onCompleted }: { onCompleted: (result: bindings.ScanResult) => void }) {
+  const [singleNonce, setSingleNonce] = useState(false);
   const [availableGames, setAvailableGames] = useState<GameInfo[]>([]);
   const [loadingGames, setLoadingGames] = useState(false);
   const [hashPreview, setHashPreview] = useState('');
@@ -691,7 +674,11 @@ export function ScanForm() {
   const gameErrorShown = useRef(false);
 
   const form = useForm<ScanFormValues>({
-    resolver: zodResolver(scanFormSchema),
+    resolver: (values, context, options) => zodResolver(scanFormSchema)(
+      singleNonce ? { ...values, nonceEnd: values.nonceStart, targetOp: 'ge', targetVal: 0, tolerance: 0 } : values,
+      context,
+      options,
+    ),
     defaultValues: DEFAULT_VALUES,
   });
 
@@ -699,11 +686,10 @@ export function ScanForm() {
   const { errors, isSubmitting } = formState;
 
   const watchedGame = watch('game');
+  const metricLabelForTarget = useMetricLabel(watchedGame, availableGames) ?? "Result";
   const watchedServerSeed = watch('serverSeed');
   const nonceStart = watch('nonceStart');
   const nonceEnd = watch('nonceEnd');
-  const targetOp = watch('targetOp');
-  const targetVal = watch('targetVal');
 
   // Load games
   useEffect(() => {
@@ -838,8 +824,7 @@ export function ScanForm() {
 
       const [{ StartScan }, { bindings }] = await Promise.all([getAppBindings(), getModelBindings()]);
       const result = await StartScan(bindings.ScanRequest.createFrom(scanRequest));
-      toast.success(`Scan started: ${result.RunID}`);
-      navigate(`/runs/${result.RunID}`);
+      onCompleted(result);
     } catch (error: any) {
       console.error('Scan failed:', error);
       if (error?.name === 'ZodError' && Array.isArray(error.errors)) {
@@ -858,31 +843,31 @@ export function ScanForm() {
   return (
     <TooltipProvider>
       <Form {...form}>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-          {/* Scan configuration summary bar */}
-          <div className="flex flex-wrap items-center gap-3 border border-border bg-muted/30 px-4 py-3">
-            <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">CONFIG</span>
-            <span className="h-4 w-px bg-border" />
-            <span className="font-mono text-xs text-foreground">
-              {availableGames.find((g) => g.id === watchedGame)?.name ?? '—'}
-            </span>
-            <span className="text-muted-foreground">•</span>
-            <span className="font-mono text-xs text-primary">{nonceCount.toLocaleString()} nonces</span>
-            <span className="text-muted-foreground">•</span>
-            <span className="font-mono text-xs text-foreground">
-              {TARGET_OPERATORS.find((o) => o.value === targetOp)?.label ?? '—'} {targetVal?.toLocaleString() ?? '—'}
-            </span>
-          </div>
+        <form onSubmit={handleSubmit(onSubmit)} className="replay-form">
+          <div className="replay-seeds">
+          {/* Game section */}
+          <section className="space-y-4">
+
+            <FormField
+              name="game"
+              render={({ field }) => <GameComboboxField field={field} availableGames={availableGames} loading={loadingGames} />}
+            />
+            {watchedGame && (
+              <div className="border border-primary/20 bg-primary/5 p-4">
+                <GameParams gameId={watchedGame} games={availableGames} />
+              </div>
+            )}
+          </section>
 
           {/* Seeds section */}
           <section className="space-y-4">
-            <SectionHeader icon={<IconKey size={16} />} label="Seeds" sublabel="Enter the server and client seeds" />
+
             <div className="grid gap-4 md:grid-cols-2">
               <FormField
                 name="serverSeed"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="font-mono text-xs uppercase tracking-wider text-muted-foreground">Server Seed</FormLabel>
+                    <FormLabel className="font-mono text-xs uppercase tracking-wider text-muted-foreground">Revealed server seed</FormLabel>
                     <div className="flex gap-2">
                       <FormControl>
                         <Input
@@ -916,7 +901,7 @@ export function ScanForm() {
                 name="clientSeed"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="font-mono text-xs uppercase tracking-wider text-muted-foreground">Client Seed</FormLabel>
+                    <FormLabel className="font-mono text-xs uppercase tracking-wider text-muted-foreground">Client seed</FormLabel>
                     <FormControl>
                       <Input
                         placeholder="Enter client seed..."
@@ -942,29 +927,29 @@ export function ScanForm() {
             )}
           </section>
 
-          {/* Game section */}
-          <section className="space-y-4">
-            <SectionHeader icon={<IconTarget size={16} />} label="Game" sublabel="Choose the game and configure parameters" />
-            <FormField
-              name="game"
-              render={({ field }) => <GameComboboxField field={field} availableGames={availableGames} loading={loadingGames} />}
-            />
-            {watchedGame && (
-              <div className="border border-primary/20 bg-primary/5 p-4">
-                <GameParams gameId={watchedGame} games={availableGames} />
-              </div>
-            )}
-          </section>
-
+          </div>
           {/* Nonce range section */}
           <section className="space-y-4">
-            <SectionHeader icon={<IconHash size={16} />} label="Nonce Range" sublabel="Define which bets to evaluate" />
+
+            <fieldset className="flex flex-wrap gap-5 text-sm">
+              <legend className="sr-only">Replay scope</legend>
+              <label className="flex items-center gap-2">
+                <input type="radio" name="replay-scope" checked={singleNonce} onChange={() => {
+                  setSingleNonce(true);
+                }} />
+                Single nonce
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="radio" name="replay-scope" checked={!singleNonce} onChange={() => setSingleNonce(false)} />
+                Nonce range
+              </label>
+            </fieldset>
             <div className="grid gap-4 md:grid-cols-2">
               <FormField
                 name="nonceStart"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="font-mono text-xs uppercase tracking-wider text-muted-foreground">Start</FormLabel>
+                    <FormLabel className="font-mono text-xs uppercase tracking-wider text-muted-foreground">{singleNonce ? 'Nonce' : 'From (inclusive)'}</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -977,11 +962,11 @@ export function ScanForm() {
                   </FormItem>
                 )}
               />
-              <FormField
+              {!singleNonce && <FormField
                 name="nonceEnd"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="font-mono text-xs uppercase tracking-wider text-muted-foreground">End</FormLabel>
+                    <FormLabel className="font-mono text-xs uppercase tracking-wider text-muted-foreground">To (inclusive)</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -993,9 +978,9 @@ export function ScanForm() {
                     <FormMessage />
                   </FormItem>
                 )}
-              />
+              />}
             </div>
-            <div className="flex items-center justify-between">
+            {!singleNonce && <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-xs text-muted-foreground">
                 Evaluating <span className="text-primary">{nonceCount.toLocaleString()}</span> nonces
               </span>
@@ -1014,17 +999,19 @@ export function ScanForm() {
                 ))}
               </div>
             </div>
+            }
           </section>
 
           {/* Target section */}
+          {!singleNonce && (
           <section className="space-y-4">
-            <SectionHeader icon={<IconTarget size={16} />} label="Target" sublabel="Define success criteria" />
+
             <div className="grid gap-4 md:grid-cols-[1fr_200px]">
               <FormField
                 name="targetVal"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="font-mono text-xs uppercase tracking-wider text-muted-foreground">Value</FormLabel>
+                    <FormLabel className="font-mono text-xs uppercase tracking-wider text-muted-foreground">{metricLabelForTarget}</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -1060,6 +1047,14 @@ export function ScanForm() {
                 )}
               />
             </div>
+
+          </section>
+
+          )}
+
+          {/* Advanced constraints */}
+          <details className="replay-options"><summary>Advanced options</summary>
+{!singleNonce && (
             <FormField
               name="tolerance"
               render={({ field }) => (
@@ -1079,10 +1074,8 @@ export function ScanForm() {
                 </FormItem>
               )}
             />
-          </section>
-
-          {/* Advanced constraints */}
-          <AdvancedPanel />
+)}
+<AdvancedPanel /></details>
 
           {/* Validation errors */}
           {validationErrors.length > 0 && (
@@ -1102,12 +1095,13 @@ export function ScanForm() {
           )}
 
           {/* Actions */}
-          <div className="flex items-center justify-end gap-3 border-t border-border pt-6">
+          <div className="flex items-center gap-3 pt-1">
             <Button
               type="button"
               variant="outline"
               onClick={() => {
                 reset(DEFAULT_VALUES);
+                setSingleNonce(false);
                 setHashPreview('');
               }}
               disabled={isSubmitting}
@@ -1119,17 +1113,17 @@ export function ScanForm() {
             <Button
               type="submit"
               disabled={isSubmitting}
-              className="btn-terminal gap-2"
+              className="order-first gap-2"
             >
               {isSubmitting ? (
                 <>
                   <IconLoader2 size={14} className="animate-spin" />
-                  Starting...
+                  Replaying…
                 </>
               ) : (
                 <>
                   <IconPlayerPlay size={14} />
-                  Start Scan
+                  Run replay
                 </>
               )}
             </Button>

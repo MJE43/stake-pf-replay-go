@@ -398,7 +398,7 @@ export function KenoB2BScanPage() {
           </div>
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-3">
-              <h1 className="font-display text-2xl uppercase tracking-wider text-foreground">
+              <h1 className="workspace-title">
                 Keno B2B Scanner
               </h1>
               <span className="border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-emerald-400">

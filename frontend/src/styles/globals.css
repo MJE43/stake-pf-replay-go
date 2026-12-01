@@ -2,103 +2,65 @@
 @tailwind components;
 @tailwind utilities;
 
-/*
- * DESIGN SYSTEM: "WEN?"
- * High-contrast monochrome with Electric Blue accent
- *
- * Core principles:
- * - Monochrome palette (black/white/grays)
- * - Electric Blue (#00D4FF) as sole accent color
- * - Dark mode default
- * - Clean minimal design - no textures
- * - Bold, high-contrast brutalist aesthetic
- */
-
 @layer base {
   :root {
-    /* Light mode - Clean whites with Electric Blue accent */
-    --background: 0 0% 98%;
-    --foreground: 0 0% 9%;
-
-    --card: 0 0% 100%;
-    --card-foreground: 0 0% 9%;
-
-    --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 9%;
-
-    /* Electric Blue primary */
-    --primary: 195 100% 50%;
-    --primary-foreground: 0 0% 0%;
-
-    --secondary: 0 0% 94%;
-    --secondary-foreground: 0 0% 9%;
-
-    --muted: 0 0% 92%;
-    --muted-foreground: 0 0% 45%;
-
-    --accent: 0 0% 94%;
-    --accent-foreground: 0 0% 9%;
-
-    /* Red for destructive/alerts */
-    --destructive: 0 100% 50%;
-    --destructive-foreground: 0 0% 100%;
-
-    --border: 0 0% 85%;
-    --input: 0 0% 90%;
-    --ring: 195 100% 50%;
-
-    --radius: 2px;
-
-    /* Custom colors */
-    --sidebar: 0 0% 98%;
-    --sidebar-foreground: 0 0% 9%;
-    --glow: 195 100% 50%;
-    --hit: 45 100% 50%;
-    --copper: 0 0% 60%;
-
-    /* Typography — distinctive font stack */
-    --font-display: "Syncopate", "Outfit", sans-serif;
-    --font-sans: "Outfit", "Fira Sans", -apple-system, sans-serif;
-    --font-mono: "Fira Code", monospace;
+    color-scheme: light;
+    --background: 40 36% 96%;
+    --foreground: 153 15% 13%;
+    --card: 42 40% 98%;
+    --card-foreground: 153 15% 13%;
+    --popover: 42 40% 98%;
+    --popover-foreground: 153 15% 13%;
+    --primary: 155 59% 21%;
+    --primary-foreground: 42 45% 98%;
+    --secondary: 40 20% 90%;
+    --secondary-foreground: 153 15% 13%;
+    --muted: 40 19% 90%;
+    --muted-foreground: 150 8% 34%;
+    --accent: 145 22% 88%;
+    --accent-foreground: 155 52% 19%;
+    --destructive: 4 63% 36%;
+    --destructive-foreground: 42 45% 98%;
+    --border: 43 15% 80%;
+    --input: 43 12% 58%;
+    --ring: 155 59% 27%;
+    --radius: 5px;
+    --sidebar: 40 25% 92%;
+    --sidebar-foreground: 153 15% 13%;
+    --glow: 155 59% 21%;
+    --hit: 155 59% 21%;
+    --copper: 30 42% 33%;
+    --font-display: Georgia, Cambria, serif;
+    --font-sans: "Fira Sans", system-ui, sans-serif;
+    --font-mono: "Fira Code", Consolas, monospace;
   }
 
   .dark {
-    /* Deep void black - monochrome palette */
-    --background: 0 0% 4%;
-    --foreground: 0 0% 98%;
-
-    --card: 0 0% 7%;
-    --card-foreground: 0 0% 98%;
-
-    --popover: 0 0% 7%;
-    --popover-foreground: 0 0% 98%;
-
-    /* Electric Blue - glows in the dark */
-    --primary: 195 100% 50%;
-    --primary-foreground: 0 0% 0%;
-
-    --secondary: 0 0% 12%;
-    --secondary-foreground: 0 0% 98%;
-
-    --muted: 0 0% 15%;
-    --muted-foreground: 0 0% 55%;
-
-    --accent: 0 0% 18%;
-    --accent-foreground: 0 0% 98%;
-
-    /* Red for destructive/alerts */
-    --destructive: 0 100% 55%;
-    --destructive-foreground: 0 0% 100%;
-
-    --border: 0 0% 18%;
-    --input: 0 0% 15%;
-    --ring: 195 100% 50%;
-
-    --sidebar: 0 0% 5%;
-    --sidebar-foreground: 0 0% 98%;
-    --glow: 195 100% 55%;
-    --hit: 45 100% 55%;
-    --copper: 0 0% 55%;
+    color-scheme: dark;
+    --background: 152 13% 11%;
+    --foreground: 42 32% 91%;
+    --card: 152 11% 15%;
+    --card-foreground: 42 32% 91%;
+    --popover: 152 11% 15%;
+    --popover-foreground: 42 32% 91%;
+    --primary: 150 42% 68%;
+    --primary-foreground: 155 42% 14%;
+    --secondary: 151 10% 21%;
+    --secondary-foreground: 42 32% 91%;
+    --muted: 151 10% 20%;
+    --muted-foreground: 135 9% 70%;
+    --accent: 150 15% 24%;
+    --accent-foreground: 150 42% 78%;
+    --destructive: 5 68% 68%;
+    --destructive-foreground: 5 45% 13%;
+    --border: 149 9% 29%;
+    --input: 149 8% 46%;
+    --ring: 150 42% 68%;
+    --sidebar: 152 12% 13%;
+    --sidebar-foreground: 42 32% 91%;
+    --glow: 150 42% 68%;
+    --hit: 150 42% 68%;
+    --copper: 33 40% 66%;
   }
 }
 
@@ -125,7 +87,7 @@
   /* Headings use display font */
   h1, h2, h3 {
     font-family: var(--font-display);
-    @apply tracking-wider uppercase;
+    letter-spacing: -0.02em;
   }
 
   /* Code and data use mono */
@@ -634,4 +596,81 @@
   box-shadow:
     0 1px 3px hsl(var(--background) / 0.5),
     0 4px 16px hsl(var(--background) / 0.3);
+}
+
+@layer components {
+  .workspace-width {
+    width: min(100% - 3rem, 88rem);
+    margin-inline: auto;
+  }
+
+  .workspace-header {
+    border-bottom: 1px solid hsl(var(--border));
+    background: hsl(var(--card));
+  }
+
+  .workspace-wordmark {
+    padding-inline-end: 1.5rem;
+    border-inline-end: 1px solid hsl(var(--border));
+    font: 700 1.65rem/1 var(--font-display);
+  }
+
+  .workspace-tab {
+    @apply rounded-md px-3 py-2 text-sm font-medium hover:bg-accent;
+  }
+
+  .workspace-tab-active {
+    @apply bg-primary text-primary-foreground hover:bg-primary;
+  }
+
+  .workspace-title {
+    font: 700 clamp(2rem, 4vw, 3rem)/1.08 var(--font-display);
+    letter-spacing: -0.035em;
+  }
+
+  .workspace-description {
+    @apply mt-2 max-w-prose text-sm leading-relaxed text-muted-foreground;
+  }
+
+  .workspace-columns {
+    display: grid;
+    gap: 2rem;
+  }
+
+  @media (min-width: 960px) {
+    .workspace-columns {
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    }
+    .workspace-results {
+      border-inline-start: 1px solid hsl(var(--border));
+      padding-inline-start: 2rem;
+    }
+  }
+
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+
+  thead {
+    background: hsl(var(--muted));
+  }
+}
+
+.glow, .glow-sm, .hit-glow { text-shadow: none; }
+.box-glow, .shadow-glow { box-shadow: none; }
+.grid-bg, .bg-grid-subtle { background-image: none; }
+
+.workspace-title { font-size: clamp(1.85rem, 3vw, 2.55rem); }
+.workspace-header .workspace-width { min-height: 3.25rem; }
+.workspace-width { width: min(100% - 3.5rem, 91rem); }
+.replay-form { display: grid; gap: 0.85rem; }
+.replay-form section > :not([hidden]) ~ :not([hidden]) { margin-top: 0.55rem; }
+.replay-form label { font-family: var(--font-sans); letter-spacing: normal; text-transform: none; }
+.replay-form input:not([type="radio"]), .replay-form [role="combobox"] { min-height: 2.15rem; height: 2.15rem; border-radius: 4px; }
+.replay-form input[type="radio"] { accent-color: hsl(var(--primary)); }
+.replay-options { font-size: 0.875rem; color: hsl(var(--muted-foreground)); }
+.replay-options summary { cursor: pointer; padding-block: 0.25rem; }
+@media (min-width: 1100px) {
+  .replay-seeds { display: grid; grid-template-columns: minmax(0, 0.72fr) minmax(0, 1fr); gap: 1rem; }
+  .replay-seeds section > .grid { grid-template-columns: minmax(0, 1fr); }
 }

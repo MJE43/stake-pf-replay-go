@@ -72,7 +72,7 @@ export default function LiveStreamsListPage() {
       setError(null);
       await waitForWailsBinding(['go', 'livehttp', 'LiveModule', 'ListStreams'], { timeoutMs: 10_000 });
       const rows = await callWithRetry(() => ListStreams(200, 0), 4, 300);
-      setStreams(rows.map(normalizeStream));
+      setStreams((rows ?? []).map(normalizeStream));
     } catch (e: any) {
       setError(e?.message || 'Failed to load streams');
     } finally {
@@ -136,24 +136,10 @@ export default function LiveStreamsListPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex items-start gap-4">
-          <div className="flex h-12 w-12 items-center justify-center border border-primary/30 bg-primary/10 text-primary shadow-glow">
-            <IconBroadcast size={24} strokeWidth={1.5} />
-          </div>
-          <div>
-            <div className="flex items-center gap-3">
-              <h1 className="font-display text-xl uppercase tracking-wider text-foreground">Live Streams</h1>
-              <span className="badge-terminal">{streams.length} Active</span>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Monitor active Stake Originals sessions and view live bet feeds.
-            </p>
-          </div>
-        </div>
-      </div>
-
+      <header>
+        <h1 className="workspace-title">Live Streams</h1>
+        <p className="workspace-description">Monitor incoming bets and reopen past streams.</p>
+      </header>
       {/* Controls */}
       <div className="flex flex-col gap-4 border border-border bg-card p-4 md:flex-row md:items-center md:justify-between">
         <div className="relative flex-1">
@@ -217,7 +203,7 @@ export default function LiveStreamsListPage() {
           <div>
             <p className="font-display text-lg uppercase tracking-wider text-foreground">No streams yet</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Point Antebot to the ingest URL and start betting to populate this list.
+              Connected senders will appear here when bet data arrives.
             </p>
           </div>
         </div>

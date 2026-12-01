@@ -30,6 +30,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Line, LineChart, ResponsiveContainer, YAxis } from 'recharts';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { useCadenceStream } from '@/hooks/useCadenceStream';
@@ -161,8 +162,8 @@ export default function LiveStreamDetailPage(props: { streamId?: string }) {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="font-display text-lg uppercase tracking-wider text-foreground">
-                  Pump Cadence
+                <h1 className="workspace-title">
+                  Live Stream
                 </h1>
               </div>
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -208,16 +209,20 @@ export default function LiveStreamDetailPage(props: { streamId?: string }) {
         </div>
       </div>
 
-      {/* Tabs: Dashboard | Explorer */}
-      <Tabs defaultValue="dashboard" className="flex flex-1 flex-col">
+      <ConnectionHealthBar
+        isConnected={isConnected}
+        currentNonce={currentNonce}
+        lastHeartbeatAt={lastHeartbeatAt}
+      />
+      <Tabs defaultValue="explorer" className="flex flex-1 flex-col">
         <TabsList className="w-fit">
           <TabsTrigger value="dashboard" className="gap-2">
             <IconLayoutDashboard size={14} />
-            Dashboard
+            Pump cadence
           </TabsTrigger>
           <TabsTrigger value="explorer" className="gap-2">
             <IconTableOptions size={14} />
-            Explorer
+            Latest bets
           </TabsTrigger>
         </TabsList>
 
@@ -233,15 +238,8 @@ export default function LiveStreamDetailPage(props: { streamId?: string }) {
           {/* Decision Signals */}
           <DecisionSignals signals={signals} />
 
-          {/* Connection Health Bar */}
-          <ConnectionHealthBar
-            isConnected={isConnected}
-            currentNonce={currentNonce}
-            lastHeartbeatAt={lastHeartbeatAt}
-          />
-
           {/* All 5 tiers in a single row */}
-          <div className="grid grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
             {(['T164', 'T400', 'T1066', 'T3200', 'T11200'] as TierId[]).map((tierId) => {
               const stats = tierStats.get(tierId);
               if (!stats) return <Skeleton key={tierId} className="h-[200px]" />;
@@ -257,7 +255,29 @@ export default function LiveStreamDetailPage(props: { streamId?: string }) {
 
         {/* Explorer Tab */}
         <TabsContent value="explorer" className="flex-1 mt-4" style={{ minHeight: 'calc(100vh - 200px)' }}>
-          <LiveExplorerTable streamId={streamId} className="h-full" />
+          <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
+            <aside className="space-y-3 border-border lg:border-r lg:pr-5">
+              <h2 className="font-display text-lg font-bold">Stream details</h2>
+              <dl className="space-y-3 text-sm">
+                <div><dt className="text-muted-foreground">Server seed hash</dt><dd className="break-all font-mono text-xs">{stream?.serverSeedHashed || 'Unavailable'}</dd></div>
+                <div><dt className="text-muted-foreground">Client seed</dt><dd className="break-all font-mono text-xs">{stream?.clientSeed || 'Unavailable'}</dd></div>
+              </dl>
+            </aside>
+            <div className="min-w-0 space-y-4">
+              {bets.length > 1 && (
+                <figure>
+                  <figcaption className="mb-2 font-display text-base font-bold">Recent bet multipliers</figcaption>
+                  <ResponsiveContainer width="100%" height={100}>
+                    <LineChart data={bets.slice(0, 200).reverse()}>
+                      <YAxis width={42} tickFormatter={(value) => `${value}×`} />
+                      <Line dataKey="round_result" stroke="hsl(var(--primary))" dot={false} isAnimationActive={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </figure>
+              )}
+              <LiveExplorerTable streamId={streamId} className="h-full" />
+            </div>
+          </div>
         </TabsContent>
       </Tabs>
     </div>

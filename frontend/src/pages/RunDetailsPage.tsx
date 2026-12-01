@@ -104,7 +104,7 @@ export function RunDetailsPage() {
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
         <Button variant="ghost" className="w-fit gap-2 text-muted-foreground" disabled>
           <IconArrowLeft size={16} />
-          Back to history
+          Saved Runs
         </Button>
         <div className="card-terminal p-8">
           <div className="flex items-center gap-3 text-primary">
@@ -130,7 +130,7 @@ export function RunDetailsPage() {
           onClick={() => navigate('/runs')}
         >
           <IconArrowLeft size={16} />
-          Back to history
+          Saved Runs
         </Button>
         <div className="border border-destructive/50 bg-destructive/10 p-6">
           <div className="flex items-center gap-2 text-destructive">
@@ -153,10 +153,12 @@ export function RunDetailsPage() {
           onClick={() => navigate('/runs')}
         >
           <IconArrowLeft size={16} />
-          Back to history
+          Saved Runs
         </Button>
         {statusBadge}
       </div>
+
+      <h1 className="workspace-title">Replay results</h1>
 
       {/* Group error */}
       {groupError && (
