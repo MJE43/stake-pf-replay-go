@@ -340,7 +340,7 @@ func (s *SQLiteDB) ListRuns(query RunsQuery) (*RunsList, error) {
 		hit_count, total_evaluated, summary_min, summary_max, summary_sum, summary_count,
 		engine_version, created_at
 		FROM runs ` + whereClause + `
-		ORDER BY created_at DESC
+		ORDER BY created_at DESC, id DESC
 		LIMIT ? OFFSET ?`
 
 	args = append(args, query.PerPage, offset)
@@ -423,7 +423,7 @@ func (s *SQLiteDB) ListRunsBySeed(serverSeedHash string, serverSeed string, clie
 		hit_count, total_evaluated, summary_min, summary_max, summary_sum, summary_count,
 		engine_version, created_at
 		FROM runs WHERE client_seed = ?
-		ORDER BY created_at DESC`
+		ORDER BY created_at DESC, id DESC`
 
 	rows, err := s.db.Query(query, clientSeed)
 	if err != nil {

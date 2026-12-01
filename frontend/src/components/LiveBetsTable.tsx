@@ -32,7 +32,7 @@ const Table = forwardRef<HTMLTableElement, ComponentPropsWithoutRef<'table'>>(
     <table
       ref={ref}
       style={style}
-      className={cn('w-full border-separate border-spacing-0 text-left text-sm leading-6 text-foreground/85', className)}
+      className={cn('wen-data-table min-w-max w-full border-separate border-spacing-0 text-left text-sm leading-6 text-foreground/85', className)}
       {...props}
     />
   ),
@@ -772,6 +772,7 @@ const handleTrackedInputKeyDown = useCallback(
                 data={rows}
                 components={tableComponents}
                 fixedHeaderContent={() => fixedHeader}
+                computeItemKey={(_, row) => row.id}
                 totalCount={rows.length}
                 rangeChanged={handleRangeChange}
                 endReached={handleEndReached}

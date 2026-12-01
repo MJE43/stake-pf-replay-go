@@ -129,7 +129,7 @@ export function RunsTable({ data, query, onQueryChange }: RunsTableProps) {
 
       {/* Table */}
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="wen-data-table w-full text-sm">
           <thead className="bg-muted/30 text-left">
             <tr>
               <th className="whitespace-nowrap px-4 py-3 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">

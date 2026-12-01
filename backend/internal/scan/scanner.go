@@ -399,6 +399,10 @@ func (rc *ResultCollector) Collect(ctx context.Context, wg *sync.WaitGroup) *Sca
 		}
 	}
 	
+	sort.Slice(collectedHits, func(i, j int) bool {
+		return collectedHits[i].Nonce < collectedHits[j].Nonce
+	})
+
 	// Calculate summary statistics
 	summary := rc.calculateSummary(allMetrics, atomic.LoadUint64(rc.evaluated), timedOut)
 	

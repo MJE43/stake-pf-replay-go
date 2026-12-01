@@ -32,7 +32,7 @@ export function LiveStreamTape({ bets, maxItems = 100, className }: LiveStreamTa
   // Compute deltas for each tier
   const betsWithDeltas = useMemo(() => {
     // Sort by nonce descending (most recent first)
-    const sorted = [...bets].sort((a, b) => b.nonce - a.nonce).slice(0, maxItems);
+    const sorted = [...bets].sort((a, b) => b.nonce - a.nonce || b.id - a.id).slice(0, maxItems);
 
     // Track last seen nonce for each tier (going backwards through sorted list)
     const lastNonceByTier: Partial<Record<TierId, number>> = {};
@@ -119,7 +119,7 @@ export function LiveStreamTape({ bets, maxItems = 100, className }: LiveStreamTa
         className="min-h-0 flex-1 overflow-y-auto"
         onScroll={handleScroll}
       >
-        <table className="w-full text-sm">
+        <table className="wen-data-table w-full text-sm">
           <thead className="sticky top-0 bg-card/95 backdrop-blur-sm">
             <tr className="border-b border-white/5 text-[10px] uppercase tracking-wider text-muted-foreground">
               <th className="px-3 py-2 text-left font-medium">Nonce</th>

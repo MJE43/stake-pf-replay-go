@@ -674,3 +674,17 @@
   .replay-seeds { display: grid; grid-template-columns: minmax(0, 0.72fr) minmax(0, 1fr); gap: 1rem; }
   .replay-seeds section > .grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.wen-data-table th,
+.wen-data-table td {
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.wen-data-table th {
+  background: hsl(var(--muted));
+}
+
+.wen-data-table tbody td {
+  border-bottom: 1px solid hsl(var(--border));
+}

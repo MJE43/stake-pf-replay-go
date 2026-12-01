@@ -6,7 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 
 export function ScanPage() {
   const [result, setResult] = useState<bindings.ScanResult>();
-  const hits = result?.Hits ?? [];
+  const hits = [...(result?.Hits ?? [])].sort((a, b) => a.Nonce - b.Nonce);
 
   return (
     <div className="space-y-8">

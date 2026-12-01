@@ -43,7 +43,7 @@ export function HitsTable({ runId }: HitsTableProps) {
         page += 1;
       }
 
-      setData(combined);
+      setData(combined.sort((a, b) => a.nonce - b.nonce));
       setTotalCount(expected || combined.length);
     } catch (err) {
       console.error('Failed to fetch hits:', err);
@@ -156,7 +156,7 @@ export function HitsTable({ runId }: HitsTableProps) {
 
       {/* Table */}
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="wen-data-table w-full text-sm">
           <thead className="bg-muted/50 text-left">
             <tr>
               <th className="whitespace-nowrap px-4 py-3 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">

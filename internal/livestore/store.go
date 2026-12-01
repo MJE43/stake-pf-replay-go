@@ -56,6 +56,8 @@ type LiveBet struct {
 type IngestResult struct {
 	Accepted bool   `json:"accepted"`
 	Reason   string `json:"reason,omitempty"`
+	Bet      LiveBet
+	Round    LiveRound
 }
 
 // --------- Store ---------
@@ -201,10 +203,6 @@ func (s *Store) FindOrCreateStream(ctx context.Context, serverSeedHashed, client
 		serverSeedHashed, clientSeed).Scan(&idStr)
 	switch {
 	case err == nil:
-		if _, err2 := s.db.ExecContext(ctx,
-			`UPDATE live_streams SET last_seen_at=? WHERE id=?`, now, idStr); err2 != nil {
-			return uuid.Nil, err2
-		}
 		return uuid.MustParse(idStr), nil
 	case errors.Is(err, sql.ErrNoRows):
 		// Create new
@@ -313,25 +311,38 @@ func (s *Store) IngestBet(ctx context.Context, streamID uuid.UUID, bet LiveBet) 
 		return IngestResult{Accepted: false, Reason: "missing difficulty"}, errors.New("missing difficulty")
 	}
 
-	now := time.Now().UTC()
-	_, err := s.db.ExecContext(ctx, `
+	bet.StreamID = streamID
+	bet.ReceivedAt = time.Now().UTC()
+	bet.DateTime = bet.DateTime.UTC()
+	bet.Difficulty = strings.ToLower(bet.Difficulty)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return IngestResult{}, err
+	}
+	defer tx.Rollback()
+	err = tx.QueryRowContext(ctx, `
 		INSERT INTO live_bets(
 			stream_id, antebot_bet_id, received_at, date_time, nonce,
 			amount, payout, difficulty, round_target, round_result
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		streamID.String(), bet.AntebotBetID, now, bet.DateTime.UTC(), bet.Nonce,
-		bet.Amount, bet.Payout, strings.ToLower(bet.Difficulty), bet.RoundTarget, bet.RoundResult)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (stream_id, antebot_bet_id) DO NOTHING
+		RETURNING id`,
+		streamID.String(), bet.AntebotBetID, bet.ReceivedAt, bet.DateTime, bet.Nonce,
+		bet.Amount, bet.Payout, bet.Difficulty, bet.RoundTarget, bet.RoundResult).Scan(&bet.ID)
 	if err != nil {
-		if isConstraintErr(err) {
-			// Duplicate bet for this stream
+		if errors.Is(err, sql.ErrNoRows) {
 			return IngestResult{Accepted: false, Reason: "duplicate"}, nil
 		}
 		return IngestResult{Accepted: false, Reason: "db_error"}, err
 	}
-
-	// touch last_seen_at
-	_, _ = s.db.ExecContext(ctx, `UPDATE live_streams SET last_seen_at=? WHERE id=?`, now, streamID.String())
-	return IngestResult{Accepted: true}, nil
+	round, err := recordRound(ctx, tx, streamID, bet.Nonce, bet.RoundResult, bet.ReceivedAt)
+	if err != nil {
+		return IngestResult{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return IngestResult{}, err
+	}
+	return IngestResult{Accepted: true, Bet: bet, Round: round}, nil
 }
 
 // ListBets returns paginated bets for a stream with optional minResult filter.
@@ -360,7 +371,7 @@ func (s *Store) ListBets(ctx context.Context, streamID uuid.UUID, minResult floa
 		SELECT id, stream_id, antebot_bet_id, received_at, date_time, nonce, amount, payout, difficulty, round_target, round_result
 		FROM live_bets
 		WHERE %s
-		ORDER BY nonce %s
+		ORDER BY nonce %[2]s, id %[2]s
 		LIMIT ? OFFSET ?`, where, strings.ToUpper(order))
 	args = append(args, limit, offset)
 	rows, err := s.db.QueryContext(ctx, pageQ, args...)
@@ -423,7 +434,7 @@ func (s *Store) ExportCSV(ctx context.Context, w io.Writer, streamID uuid.UUID) 
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, nonce, date_time, amount, payout, difficulty, round_target, round_result
-		FROM live_bets WHERE stream_id=? ORDER BY nonce ASC`, streamID.String())
+		FROM live_bets WHERE stream_id=? ORDER BY nonce ASC, id ASC`, streamID.String())
 	if err != nil {
 		return err
 	}
@@ -451,10 +462,33 @@ func (s *Store) ExportCSV(ctx context.Context, w io.Writer, streamID uuid.UUID) 
 
 // --------- Rounds (heartbeat data) ---------
 
-// UpdateLastObservedNonce updates the stream's last observed nonce (from heartbeats).
-func (s *Store) UpdateLastObservedNonce(ctx context.Context, streamID uuid.UUID, nonce int64) error {
-	now := time.Now().UTC()
-	_, err := s.db.ExecContext(ctx, `
+// IngestRound stores the round and advances the stream in one transaction.
+func (s *Store) IngestRound(ctx context.Context, streamID uuid.UUID, nonce int64, multiplier float64) (LiveRound, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return LiveRound{}, err
+	}
+	defer tx.Rollback()
+	round, err := recordRound(ctx, tx, streamID, nonce, multiplier, time.Now().UTC())
+	if err != nil {
+		return LiveRound{}, err
+	}
+	return round, tx.Commit()
+}
+
+func recordRound(ctx context.Context, tx *sql.Tx, streamID uuid.UUID, nonce int64, multiplier float64, now time.Time) (LiveRound, error) {
+	round := LiveRound{StreamID: streamID, Nonce: nonce, RoundResult: multiplier, ReceivedAt: now}
+	err := tx.QueryRowContext(ctx, `
+		INSERT INTO live_rounds(stream_id, nonce, round_result, received_at)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(stream_id, nonce) DO UPDATE SET
+			round_result = excluded.round_result,
+			received_at = excluded.received_at
+		RETURNING id`, streamID.String(), nonce, multiplier, now).Scan(&round.ID)
+	if err != nil {
+		return LiveRound{}, err
+	}
+	_, err = tx.ExecContext(ctx, `
 		UPDATE live_streams
 		SET last_observed_nonce = CASE
 		        WHEN COALESCE(last_observed_nonce, 0) >= ? THEN COALESCE(last_observed_nonce, 0)
@@ -467,20 +501,7 @@ func (s *Store) UpdateLastObservedNonce(ctx context.Context, streamID uuid.UUID,
 		    last_seen_at = ?
 		WHERE id = ?`,
 		nonce, nonce, nonce, now, now, streamID.String())
-	return err
-}
-
-// InsertRound stores a round from heartbeat data. Idempotent on (stream_id, nonce).
-func (s *Store) InsertRound(ctx context.Context, streamID uuid.UUID, nonce int64, roundResult float64) error {
-	now := time.Now().UTC()
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO live_rounds(stream_id, nonce, round_result, received_at)
-		VALUES (?, ?, ?, ?)
-		ON CONFLICT(stream_id, nonce) DO UPDATE SET
-			round_result = excluded.round_result,
-			received_at = excluded.received_at`,
-		streamID.String(), nonce, roundResult, now)
-	return err
+	return round, err
 }
 
 // ListRounds returns rounds for a stream ordered by nonce.

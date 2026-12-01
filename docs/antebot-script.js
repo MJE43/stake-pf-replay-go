@@ -1,164 +1,99 @@
 /**
- * Antebot Script for Pump Cadence Dashboard
- *
- * This script sends two types of messages to the live ingest endpoint:
- * 1. Heartbeat (every round): Updates nonce position for accurate streak tracking
- * 2. Bet (>= threshold): Full bet details for the stream tape
- *
- * Configure API_URL to match your dashboard's ingest endpoint.
+ * Sends one observation per Pump Expert round to WEN?.
+ * Qualifying bet records include the round observation.
  */
-
-// === Required Game Variables ===
 game = "pump";
 difficulty = "expert";
-betSize = 0.0; // Set to 0 for observation-only mode, or your actual bet size
-rounds = 1; // Minimum rounds to get roundResultMultiplier
-const initialBetSize = betSize;
+betSize = 0; // Observation-only by default.
+rounds = 1;
 
-// === Configuration ===
-// Default desktop port is LIVE_INGEST_PORT (defaults to 17888 in main.go). You can confirm the exact URL in the UI
-// via the Wails binding `LiveModule.IngestInfo()`.
-const API_URL = "http://127.0.0.1:17888/live/ingest"; // Match your dashboard port
-const BET_THRESHOLD = 34; // Only send full bet details for >= this multiplier
+const API_URL = "http://127.0.0.1:17888/live/ingest";
+const BET_THRESHOLD = 34;
+const LAST_BET_PAUSE_THRESHOLD = 48000; // Set to 0 to disable.
+const HIGH_MULTI_THRESHOLD = 1000;
+const HIGH_MULTI_TRIGGER_COUNT = 3;
+const WINDOW_SIZE = 1000;
 
-// === Pause parameters ===
-let userSpecifiedThresholdForLastBet = 48000;
-let HIGH_MULTI_WINDOW = [];
-let HIGH_MULTI_LIMIT = 1000;
-let HIGH_MULTI_THRESHOLD = 1000;
-let HIGH_MULTI_TRIGGER_COUNT = 3;
+const requestHeaders = { "Content-Type": "application/json" };
+const highMultipliers = new Uint8Array(WINDOW_SIZE);
+let windowIndex = 0;
+let windowLength = 0;
+let highMultiplierCount = 0;
 
-// === Helper: Map lastBet to bet API payload ===
-function mapBetPayload(lastBet) {
-  let iso = null;
-  try {
-    iso = new Date(lastBet.dateTime).toISOString();
-  } catch (e) {
-    iso = new Date().toISOString();
-  }
-
-  return {
-    type: "bet",
-    id: String(lastBet.id),
-    dateTime: iso,
-    nonce: Number(lastBet.nonce),
-    amount: Number(lastBet.amount),
-    payout: Number(lastBet.payout),
-    difficulty: lastBet.state?.difficulty || difficulty,
-    roundTarget: lastBet.state?.roundTargetMultiplier || null,
-    roundResult: lastBet.state?.roundResultMultiplier || null,
-    clientSeed: lastBet.clientSeed,
-    serverSeedHashed: lastBet.serverSeedHashed,
-  };
-}
-
-// === Helper: Map lastBet to heartbeat API payload ===
-function mapHeartbeatPayload(lastBet) {
-  return {
-    type: "heartbeat",
-    nonce: Number(lastBet.nonce),
-    roundResult: lastBet.state?.roundResultMultiplier || 1.0,
-    clientSeed: lastBet.clientSeed,
-    serverSeedHashed: lastBet.serverSeedHashed,
-  };
-}
-
-// === Helper: Send payload to API ===
 function sendToAPI(payload) {
-  fetch(API_URL, {
+  return fetch(API_URL, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: requestHeaders,
     body: JSON.stringify(payload),
     keepalive: true,
-  }).catch(function (err) {
-    // Silently ignore errors to not disrupt betting
   });
 }
 
-// === Main: Process every bet placed ===
-engine.onBetPlaced(async function (lastBet) {
-  const result = lastBet.state?.roundResultMultiplier || 1.0;
+function betTimestamp(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
+}
 
-  // Always send heartbeat for nonce tracking
-  const heartbeat = mapHeartbeatPayload(lastBet);
-  sendToAPI(heartbeat);
+function pauseWithMessage(message) {
+  notification(message, "warning");
+  engine.pause();
+}
 
-  // Send full bet details only for high multipliers
+engine.onBetPlaced(function (lastBet) {
+  const state = lastBet.state;
+  const result = Number(state?.roundResultMultiplier) || 1;
+  const round = {
+    nonce: Number(lastBet.nonce),
+    roundResult: result,
+    clientSeed: lastBet.clientSeed,
+    serverSeedHashed: lastBet.serverSeedHashed,
+  };
+
   if (result >= BET_THRESHOLD) {
-    const betPayload = mapBetPayload(lastBet);
-    fetch(API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(betPayload),
-      keepalive: true,
+    sendToAPI({
+      type: "bet",
+      ...round,
+      id: String(lastBet.id),
+      dateTime: betTimestamp(lastBet.dateTime),
+      amount: Number(lastBet.amount),
+      payout: Number(lastBet.payout),
+      difficulty: state?.difficulty || difficulty,
+      roundTarget: state?.roundTargetMultiplier || null,
     })
-      .then(function (res) {
-        if (res.ok) {
-          return res.text();
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(response.status + " " + response.statusText);
         }
-        throw new Error(res.status + " " + res.statusText);
+        log("Bet ingested: " + result.toFixed(2) + "x @ nonce " + lastBet.nonce);
       })
-      .then(function (txt) {
-        log(
-          "Bet ingested: " + result.toFixed(2) + "x @ nonce " + lastBet.nonce
-        );
-      })
-      .catch(function (err) {
-        log("Bet ingest failed: " + err);
-      });
+      .catch((error) => log("Bet ingest failed: " + error));
+  } else {
+    sendToAPI({ type: "round", ...round }).catch(() => {});
   }
 
-  // === Pause logic ===
+  // Replace the oldest flag and update the count without rescanning the window.
+  const isHigh = Number(result >= HIGH_MULTI_THRESHOLD);
+  highMultiplierCount += isHigh - highMultipliers[windowIndex];
+  highMultipliers[windowIndex] = isHigh;
+  windowIndex = (windowIndex + 1) % WINDOW_SIZE;
+  windowLength = Math.min(windowLength + 1, WINDOW_SIZE);
 
-  // Sliding window tracking
-  HIGH_MULTI_WINDOW.push(result);
-  if (HIGH_MULTI_WINDOW.length > HIGH_MULTI_LIMIT) {
-    HIGH_MULTI_WINDOW.shift();
-  }
-
-  // Count high multis in window
-  let highMultiCount = 0;
-  for (let i = 0; i < HIGH_MULTI_WINDOW.length; i++) {
-    if (HIGH_MULTI_WINDOW[i] >= HIGH_MULTI_THRESHOLD) {
-      highMultiCount++;
-    }
-  }
-
-  // Window rule: pause if too many high multis in window
-  if (highMultiCount >= HIGH_MULTI_TRIGGER_COUNT) {
-    notification(
-      "Paused: multiplier >= " +
-        HIGH_MULTI_THRESHOLD +
-        " occurred " +
-        highMultiCount +
-        "x in last " +
-        HIGH_MULTI_WINDOW.length +
-        " rounds.",
-      "warning"
+  if (highMultiplierCount >= HIGH_MULTI_TRIGGER_COUNT) {
+    pauseWithMessage(
+      "Paused: multiplier >= " + HIGH_MULTI_THRESHOLD + " occurred " +
+        highMultiplierCount + "x in last " + windowLength + " rounds."
     );
-    engine.pause();
     return;
   }
 
-  // Last bet rule: pause if we hit a huge multiplier
-  if (
-    userSpecifiedThresholdForLastBet &&
-    result >= userSpecifiedThresholdForLastBet
-  ) {
-    notification(
-      "Paused: multiplier " +
-        result.toFixed(2) +
-        "x meets threshold " +
-        userSpecifiedThresholdForLastBet +
-        ".",
-      "warning"
+  if (LAST_BET_PAUSE_THRESHOLD && result >= LAST_BET_PAUSE_THRESHOLD) {
+    pauseWithMessage(
+      "Paused: multiplier " + result.toFixed(2) + "x meets threshold " +
+        LAST_BET_PAUSE_THRESHOLD + "."
     );
-    engine.pause();
-    return;
   }
 });
 
-// === On stop: play sound ===
 engine.onBettingStopped(function (isManualStop, lastError) {
   playHitSound();
   if (lastError) {

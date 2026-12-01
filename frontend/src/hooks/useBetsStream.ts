@@ -263,7 +263,7 @@ export function useBetsStream({
     [order, queryClient, queryKey],
   );
 
-  const rows = query.data?.pages.flatMap((page) => page.rows) ?? [];
+  const rows = mergeRows([], query.data?.pages.flatMap((page) => page.rows) ?? [], order);
 
   return {
     rows,

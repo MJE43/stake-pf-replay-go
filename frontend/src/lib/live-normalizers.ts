@@ -34,18 +34,12 @@ export function normalizeLiveBet(raw: RawLiveBet): LiveBet {
 
 export function mergeRows(existing: LiveBet[], incoming: LiveBet[], order: 'asc' | 'desc'): LiveBet[] {
   if (!incoming.length) return existing;
-  const seen = new Set(existing.map((bet) => bet.id));
-  const fresh = incoming.filter((bet) => !seen.has(bet.id));
-  if (!fresh.length) return existing;
-  const sortedFresh = [...fresh].sort((a, b) => {
-    if (order === 'desc') {
-      if (b.nonce !== a.nonce) return b.nonce - a.nonce;
-      return b.id - a.id;
-    }
-    if (a.nonce !== b.nonce) return a.nonce - b.nonce;
-    return a.id - b.id;
-  });
-  return order === 'desc' ? [...sortedFresh, ...existing] : [...existing, ...sortedFresh];
+  const byId = new Map(existing.map((bet) => [bet.id, bet]));
+  for (const bet of incoming) {
+    if (!byId.has(bet.id)) byId.set(bet.id, bet);
+  }
+  const direction = order === 'asc' ? 1 : -1;
+  return [...byId.values()].sort((a, b) => direction * (a.nonce - b.nonce || a.id - b.id));
 }
 
 export function unpackGetBets(result: WailsGetBetsShape): LiveBetPage {

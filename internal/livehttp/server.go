@@ -122,6 +122,11 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 
+	if msgType != "round" && msgType != "heartbeat" && msgType != "bet" {
+		writeJSON(w, http.StatusUnprocessableEntity, errObj("VALIDATION_ERROR", "type must be 'round', 'heartbeat', or 'bet'", "type"))
+		return
+	}
+
 	// Find or create stream
 	streamID, err := s.store.FindOrCreateStream(ctx, p.ServerSeedHashed, p.ClientSeed)
 	if err != nil {
@@ -130,41 +135,30 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch msgType {
-	case "heartbeat":
-		s.handleHeartbeat(w, ctx, streamID, p)
+	case "round", "heartbeat":
+		s.handleRound(w, ctx, streamID, p, msgType)
 	case "bet":
 		s.handleBet(w, ctx, streamID, p)
-	default:
-		writeJSON(w, http.StatusUnprocessableEntity, errObj("VALIDATION_ERROR", "invalid type, must be 'bet' or 'heartbeat'", "type"))
 	}
 }
 
-// handleHeartbeat processes a heartbeat message (nonce + round result only).
-func (s *Server) handleHeartbeat(w http.ResponseWriter, ctx context.Context, streamID uuid.UUID, p ingestPayload) {
-	nonce := int64(p.Nonce)
-
-	// Update last observed nonce on stream
-	if err := s.store.UpdateLastObservedNonce(ctx, streamID, nonce); err != nil {
-		writeJSON(w, http.StatusInternalServerError, errObj("SERVER_ERROR", "failed to update nonce", ""))
+func (s *Server) handleRound(w http.ResponseWriter, ctx context.Context, streamID uuid.UUID, p ingestPayload, msgType string) {
+	round, err := s.store.IngestRound(ctx, streamID, int64(p.Nonce), p.RoundResult)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errObj("SERVER_ERROR", "failed to store round", ""))
 		return
 	}
 
-	// Store round result for pattern analysis
-	if err := s.store.InsertRound(ctx, streamID, nonce, p.RoundResult); err != nil {
-		// Log but don't fail - the nonce update is more important
-		fmt.Printf("[livehttp] warning: failed to insert round: %v\n", err)
-	}
-
-	// Emit tick event for UI to update streak counters
 	runtime.EventsEmit(s.wailsCtx, "live:tick:"+streamID.String(), map[string]any{
-		"nonce":       nonce,
-		"roundResult": p.RoundResult,
+		"nonce":       round.Nonce,
+		"roundResult": round.RoundResult,
+		"round":       round,
 	})
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"streamId": streamID.String(),
 		"accepted": true,
-		"type":     "heartbeat",
+		"type":     msgType,
 	})
 }
 
@@ -187,7 +181,6 @@ func (s *Server) handleBet(w http.ResponseWriter, ctx context.Context, streamID 
 	bet := livestore.LiveBet{
 		StreamID:     streamID,
 		AntebotBetID: p.ID,
-		ReceivedAt:   time.Now().UTC(),
 		DateTime:     parsedDT,
 		Nonce:        int64(p.Nonce),
 		Amount:       p.Amount,
@@ -207,14 +200,12 @@ func (s *Server) handleBet(w http.ResponseWriter, ctx context.Context, streamID 
 		return
 	}
 
-	// Also update last observed nonce (bets are observations too)
-	_ = s.store.UpdateLastObservedNonce(ctx, streamID, int64(p.Nonce))
-
-	// Emit event for UI if accepted
 	if res.Accepted {
 		runtime.EventsEmit(s.wailsCtx, "live:newrows:"+streamID.String(), map[string]any{
 			"nonce":       p.Nonce,
 			"roundResult": p.RoundResult,
+			"bet":         res.Bet,
+			"round":       res.Round,
 		})
 	}
 

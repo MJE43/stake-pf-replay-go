@@ -83,7 +83,7 @@ const Table = forwardRef<HTMLTableElement, ComponentPropsWithoutRef<"table">>(
       ref={ref}
       style={style}
       className={cn(
-        "w-full border-separate border-spacing-0 text-left text-sm leading-6 text-foreground/85",
+        "wen-data-table min-w-max w-full border-separate border-spacing-0 text-left text-sm leading-6 text-foreground/85",
         className
       )}
       {...props}
@@ -182,7 +182,7 @@ function LiveExplorerTableComponent({ streamId, className }: LiveExplorerTablePr
   const virtuosoRef = useRef<TableVirtuosoHandle>(null);
 
   // State
-  const [mode, setMode] = useState<ExplorerMode>("rounds");
+  const [mode, setMode] = useState<ExplorerMode>("bets");
   const [selectedTier, setSelectedTier] = useState<TierId>("T1066");
   const [sortKey, setSortKey] = useState<SortKey>("nonce");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
@@ -1099,6 +1099,7 @@ function LiveExplorerTableComponent({ streamId, className }: LiveExplorerTablePr
         <TableVirtuoso
           ref={virtuosoRef}
           data={sortedRows}
+          computeItemKey={(_, row) => `${mode}:${row.id}`}
           components={tableComponents}
           fixedHeaderContent={() => fixedHeader}
           totalCount={sortedRows.length}

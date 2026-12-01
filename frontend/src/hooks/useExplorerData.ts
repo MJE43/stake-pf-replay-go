@@ -147,150 +147,132 @@ export function useExplorerData({
   mode,
   initialLimit = 10000,
 }: UseExplorerDataOptions): UseExplorerDataResult {
-  const [rows, setRows] = useState<ExplorerRow[]>([]);
+  const scope = JSON.stringify([streamId, mode, initialLimit]);
+  const [pushed, setPushed] = useState<{ scope: string; rows: ExplorerRow[] }>({ scope, rows: [] });
   const [isConnected, setIsConnected] = useState(false);
-  const lastNonceRef = useRef(0);
-  const lastIdRef = useRef(0);
-  const lastUpdateRef = useRef(Date.now());
+  const cursor = useRef<{ scope: string; value: number }>({ scope, value: 0 });
+  const lastUpdate = useRef(0);
 
-  // Initial data fetch
-  const {
-    data: initialData,
-    isLoading,
-    error,
-    refetch,
-  } = useQuery({
+  const { data: initialData, isLoading, error, refetch } = useQuery({
     queryKey: ["explorer-data", streamId, mode, initialLimit],
     queryFn: async () => {
       if (mode === "rounds") {
         const rounds = await GetRecentRounds(streamId, initialLimit);
-        return rounds.map(mapRound);
-      } else {
-        // GetBetsPage(streamId, minMultiplier, order, limit, offset)
-        const page = await GetBetsPage(streamId, 0, "desc", initialLimit, 0);
-        return page.rows.map(mapBet);
+        return (rounds ?? []).map(mapRound);
       }
+      const page = await GetBetsPage(streamId, 0, "desc", initialLimit, 0);
+      return (page.rows ?? []).map(mapBet);
     },
-    staleTime: 30_000,
+    staleTime: 0,
     refetchOnWindowFocus: false,
   });
 
-  // Set initial data
+  const rows = useMemo(
+    () => mergeExplorerRows(initialData ?? [], pushed.scope === scope ? pushed.rows : [], mode, initialLimit),
+    [initialData, pushed, scope, mode, initialLimit],
+  );
+
   useEffect(() => {
-    if (initialData) {
-      setRows(initialData);
-      if (initialData.length > 0) {
-        // Find max nonce and max id for tailing
-        const maxNonce = Math.max(...initialData.map((r) => r.nonce));
-        const maxId = Math.max(...initialData.map((r) => r.id));
-        lastNonceRef.current = maxNonce;
-        lastIdRef.current = maxId;
-      }
-      lastUpdateRef.current = Date.now();
-      setIsConnected(true);
+    if (cursor.current.scope !== scope) cursor.current = { scope, value: 0 };
+    for (const row of rows) {
+      cursor.current.value = Math.max(cursor.current.value, mode === "rounds" ? row.nonce : row.id);
     }
-  }, [initialData]);
+  }, [rows, scope, mode]);
 
-  // Handle live updates for rounds
-  const handleTick = useCallback(
-    async (_event: { nonce: number; roundResult: number }) => {
-      if (mode !== "rounds") return;
-
-      lastUpdateRef.current = Date.now();
-      setIsConnected(true);
-
-      // Fetch new rounds since last known nonce
-      try {
-        const result = await TailRounds(streamId, lastNonceRef.current, 100);
-        if (result.rows && result.rows.length > 0) {
-          const mapped = result.rows.map(mapRound);
-          setRows((prev) => {
-            const existingIds = new Set(prev.map((r) => r.id));
-            const uniqueNew = mapped.filter((r) => !existingIds.has(r.id));
-            if (uniqueNew.length === 0) return prev;
-            lastNonceRef.current = Math.max(
-              lastNonceRef.current,
-              ...uniqueNew.map((r) => r.nonce)
-            );
-            return [...uniqueNew, ...prev];
-          });
-        }
-      } catch (err) {
-        console.error("Failed to tail rounds:", err);
-      }
-    },
-    [streamId, mode]
-  );
-
-  // Handle live updates for bets
-  const handleNewRows = useCallback(
-    async (_event: { nonce?: number }) => {
-      if (mode !== "bets") return;
-
-      lastUpdateRef.current = Date.now();
-      setIsConnected(true);
-
-      // Fetch new bets since last known id
-      try {
-        const result = await Tail(streamId, lastIdRef.current, 100);
-        if (result.rows && result.rows.length > 0) {
-          const mapped = result.rows.map(mapBet);
-          setRows((prev) => {
-            const existingIds = new Set(prev.map((r) => r.id));
-            const uniqueNew = mapped.filter((r) => !existingIds.has(r.id));
-            if (uniqueNew.length === 0) return prev;
-            lastIdRef.current = Math.max(
-              lastIdRef.current,
-              ...uniqueNew.map((r) => r.id)
-            );
-            lastNonceRef.current = Math.max(
-              lastNonceRef.current,
-              ...uniqueNew.map((r) => r.nonce)
-            );
-            return [...uniqueNew, ...prev];
-          });
-        }
-      } catch (err) {
-        console.error("Failed to tail bets:", err);
-      }
-    },
-    [streamId, mode]
-  );
-
-  // Subscribe to Wails events
   useEffect(() => {
-    const offTick = EventsOn(`live:tick:${streamId}`, handleTick);
-    const offNewRows = EventsOn(`live:newrows:${streamId}`, handleNewRows);
+    let stopped = false;
+    let frame = 0;
+    let fetching = false;
+    let fetchAgain = false;
+    let queued: ExplorerRow[] = [];
 
-    // Connection timeout check
-    const checkInterval = setInterval(() => {
-      const timeSinceLastUpdate = Date.now() - lastUpdateRef.current;
-      if (timeSinceLastUpdate > 30_000) {
-        setIsConnected(false);
-      }
-    }, 10_000);
-
-    return () => {
-      offTick();
-      offNewRows();
-      clearInterval(checkInterval);
+    const enqueue = (incoming: ExplorerRow[]) => {
+      if (stopped || !incoming.length) return;
+      lastUpdate.current = Date.now();
+      setIsConnected(true);
+      queued.push(...incoming);
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const batch = queued;
+        queued = [];
+        setPushed(previous => ({
+          scope,
+          rows: mergeExplorerRows(previous.scope === scope ? previous.rows : [], batch, mode, initialLimit),
+        }));
+      });
     };
-  }, [streamId, handleTick, handleNewRows]);
 
-  const refresh = useCallback(() => {
-    refetch();
-  }, [refetch]);
+    // Older native builds send a notification without the saved row.
+    const catchUp = async () => {
+      fetchAgain = true;
+      if (fetching) return;
+      fetching = true;
+      try {
+        let since = cursor.current.scope === scope ? cursor.current.value : 0;
+        while (fetchAgain && !stopped) {
+          fetchAgain = false;
+          const page = mode === "rounds"
+            ? (await TailRounds(streamId, since, 100)).rows?.map(mapRound)
+            : (await Tail(streamId, since, 100)).rows?.map(mapBet);
+          if (stopped || !page?.length) continue;
+          enqueue(page);
+          for (const row of page) since = Math.max(since, mode === "rounds" ? row.nonce : row.id);
+          if (page.length === 100) fetchAgain = true;
+        }
+      } catch (cause) {
+        console.error("Failed to catch up stream rows:", cause);
+      } finally {
+        fetching = false;
+      }
+    };
 
-  return {
-    rows,
-    isLoading,
-    error: error as Error | null,
-    isConnected,
-    totalCount: rows.length,
-    refresh,
-  };
+    const offTick = EventsOn(`live:tick:${streamId}`, (event: { round?: livestore.LiveRound }) => {
+      if (mode !== "rounds") return;
+      if (event.round) enqueue([mapRound(event.round)]);
+      else void catchUp();
+    });
+    const offBets = EventsOn(`live:newrows:${streamId}`, (event: { round?: livestore.LiveRound; bet?: livestore.LiveBet }) => {
+      if (mode === "rounds") {
+        if (event.round) enqueue([mapRound(event.round)]);
+      } else if (event.bet) {
+        enqueue([mapBet(event.bet)]);
+      } else {
+        void catchUp();
+      }
+    });
+    const timer = window.setInterval(() => {
+      if (Date.now() - lastUpdate.current > 30_000) setIsConnected(false);
+    }, 1000);
+    return () => {
+      stopped = true;
+      offTick();
+      offBets();
+      cancelAnimationFrame(frame);
+      window.clearInterval(timer);
+    };
+  }, [scope, streamId, mode, initialLimit]);
+
+  const refresh = useCallback(() => { void refetch(); }, [refetch]);
+  return { rows, isLoading, error, isConnected, totalCount: rows.length, refresh };
 }
 
+function mergeExplorerRows(
+  existing: ExplorerRow[], incoming: ExplorerRow[], mode: ExplorerMode, limit: number,
+): ExplorerRow[] {
+  if (!incoming.length) return existing;
+  // Live batches usually contain one or two rows ahead of the current head.
+  const sorted = [...incoming].sort(compareExplorerNonce);
+  if (existing.length && compareExplorerNonce(sorted[sorted.length - 1], existing[0]) < 0 &&
+      (mode !== "rounds" || sorted[sorted.length - 1].nonce > existing[0].nonce) &&
+      new Set(sorted.map((row) => mode === "rounds" ? row.nonce : row.id)).size === sorted.length) {
+    return sorted.concat(existing).slice(0, limit);
+  }
+  const byKey = new Map<number, ExplorerRow>();
+  for (const row of existing) byKey.set(mode === "rounds" ? row.nonce : row.id, row);
+  for (const row of incoming) byKey.set(mode === "rounds" ? row.nonce : row.id, row);
+  return Array.from(byKey.values()).sort(compareExplorerNonce).slice(0, limit);
+}
 // ============ Derived Column Computation ============
 
 interface ComputeDerivedOptions {
@@ -706,11 +688,17 @@ export function computeCrossTierStats(rows: DerivedRow[], tierThreshold: number)
 export type SortKey = "nonce" | "round_result" | "deltaPrev" | "tierGap";
 export type SortDir = "asc" | "desc";
 
+function compareExplorerNonce(a: ExplorerRow, b: ExplorerRow) {
+  return b.nonce - a.nonce || b.id - a.id;
+}
+
 export function sortRows(
   rows: DerivedRow[],
   sortKey: SortKey,
   sortDir: SortDir
 ): DerivedRow[] {
+  if (sortKey === "nonce" && sortDir === "desc" &&
+      rows.every((row, index) => index === 0 || compareExplorerNonce(rows[index - 1], row) <= 0)) return rows;
   return [...rows].sort((a, b) => {
     let aVal: number | null = null;
     let bVal: number | null = null;
@@ -740,6 +728,9 @@ export function sortRows(
     if (bVal === null) return -1;
 
     const diff = aVal - bVal;
+    if (diff === 0) {
+      return sortKey === "nonce" && sortDir === "asc" ? a.id - b.id : compareExplorerNonce(a, b);
+    }
     return sortDir === "asc" ? diff : -diff;
   });
 }
